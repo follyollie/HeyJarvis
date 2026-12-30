@@ -1,115 +1,18 @@
-# starts and ends claude's voice mode by pressing its own buttons
-# never types, and never presses anything except voice start and stop
+# starts, mutes and ends claude's voice mode by pressing its own buttons
+# never types, and never presses anything except the voice buttons
 import os
 import time
 
-from pywinauto import Desktop  # has to come before comtypes or it complains
-from pywinauto.findwindows import ElementNotFoundError
-from pywinauto.uia_defines import NoPatternInterfaceError
-import pywintypes
-import win32api
-import win32con
 import win32gui
-import win32process
-from comtypes import COMError
-from win32com.shell import shell, shellcon
 
 from settings import log
-from sound import chime, claude_has_mic
+from sound import chime, claude_has_mic, say
+from window import (
+    NEW_CHAT, OOPS, bring_to_front, claude_installed, claude_windows, find_button, nudge, press,
+    press_quietly, read, wait_for,
+)
 
-NEW_CHAT = "claude://claude.ai/new?surface=chat"
 TRIES = 3  # first go + 2 retries
-# claude redrew while we were looking, or the button can't be pressed
-OOPS = (COMError, ElementNotFoundError, NoPatternInterfaceError, pywintypes.error)
-
-
-def claude_installed():
-    # is there any app here that opens claude:// links
-    links = shell.AssocCreate()
-    try:
-        links.Init(0, "claude")
-        return bool(links.GetString(0, shellcon.ASSOCSTR_FRIENDLYAPPNAME))
-    except pywintypes.com_error:
-        return False
-
-
-def exe_name(hwnd):
-    pid = win32process.GetWindowThreadProcessId(hwnd)[1]
-    process = win32api.OpenProcess(win32con.PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
-    return os.path.basename(win32process.GetModuleFileNameEx(process, 0)).lower()
-
-
-def claude_windows():
-    # front to back. checks the exe because a browser tab can be called claude too
-    found = []
-
-    def check(hwnd, _):
-        try:
-            if (
-                win32gui.IsWindowVisible(hwnd)
-                and win32gui.GetWindowText(hwnd)
-                and win32gui.GetClassName(hwnd) == "Chrome_WidgetWin_1"
-                and exe_name(hwnd) == "claude.exe"
-            ):
-                found.append(hwnd)
-        except pywintypes.error:
-            pass  # window closed on us or won't say what it is
-        return True
-
-    win32gui.EnumWindows(check, None)
-    return found
-
-
-def bring_to_front(hwnd):
-    try:
-        # only if minimized, or this would shrink a maximized window
-        if win32gui.IsIconic(hwnd):
-            win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
-        front = win32gui.GetForegroundWindow()
-        if front == hwnd:
-            return
-        # windows only lets the app in front switch windows, so team up with it for a sec
-        me = win32api.GetCurrentThreadId()
-        them = win32process.GetWindowThreadProcessId(front)[0] if front else me
-        if them != me:
-            win32process.AttachThreadInput(me, them, True)
-        try:
-            win32gui.SetForegroundWindow(hwnd)
-        finally:
-            if them != me:
-                win32process.AttachThreadInput(me, them, False)
-    except pywintypes.error as error:
-        # it does this when a menu is open somewhere. pressing the button brings claude up anyway
-        log.info("windows wouldn't switch to claude yet: %s", error.strerror)
-
-
-def find_button(*names):
-    # returns the button and the window it's in
-    for hwnd in claude_windows():
-        for name in names:
-            try:
-                window = Desktop(backend="uia").window(handle=hwnd)
-                for button in window.descendants(title=name, control_type="Button"):
-                    if button.is_enabled():
-                        return button, hwnd
-            except OOPS:
-                pass
-    return None
-
-
-def button_names():
-    # every button claude has right now, for when an update renames the ones we need
-    names = set()
-    for wait in (1.5, 0):  # the first look is usually empty
-        for hwnd in claude_windows():
-            try:
-                window = Desktop(backend="uia").window(handle=hwnd)
-                for button in window.descendants(control_type="Button"):
-                    names.add(button.element_info.name)
-            except OOPS:
-                pass
-        time.sleep(wait)
-    return sorted(filter(None, names), key=str.lower)
 
 
 def find_mic(config):
@@ -122,12 +25,13 @@ def find_stop(config):
     found = find_mic(config)
     if not found:
         return None
+    names = config["stop_button"], config["code_stop_button"]
     group, hwnd = found
     try:
         for _ in range(3):
             group = group.parent()
             buttons = group.descendants(control_type="Button")
-            stops = [b for b in buttons if b.element_info.name == config["stop_button"]]
+            stops = [b for b in buttons if b.element_info.name in names]
             if len(buttons) > 4 or len(stops) > 1:
                 return None
             if stops:
@@ -142,24 +46,75 @@ def on_call(config):
     return claude_has_mic() or bool(find_button(config["muted_button"]))
 
 
-def press(button, name):
-    # check the name one last time, the page can change under us
-    if button.element_info.name != name:
+def look(config):
+    # one look at the call. says if your mic is on in claude, and what claude is up to
+    names = {config["mic_button"]: "on", config["muted_button"]: "off"}
+    for hwnd in claude_windows():
+        things = read(hwnd)
+        button = next((t for t in things if t.kind == "Button" and t.name in names), None)
+        if button:
+            break
+    else:
+        return None, ""
+
+    if hwnd != win32gui.GetForegroundWindow():
+        try:
+            nudge(button.element)  # so the next look is up to date
+        except OOPS:
+            pass
+    texts = {t.name for t in things if t.kind == "Text"}
+    if config["asking_text"] in texts:
+        doing = "asking"
+    elif config["working_text"] in texts:
+        doing = "working"
+    elif still_thinking(config, things):
+        doing = "thinking"
+    else:
+        doing = ""
+    return names[button.name], doing
+
+
+def still_thinking(config, things):
+    # claude code says when it's working but a normal chat doesn't. its last message gives it away:
+    # it's yours, or it's claude's and ends with a step like "searched the web" instead of words
+    if any(t.kind == "Button" and t.name == config["code_stop_button"] for t in things):
         return False
+    messages = config["your_text"], config["claude_text"]
+    last = max((n for n, t in enumerate(things) if t.name.startswith(messages)), default=None)
+    if last is None:
+        return False
+    if things[last].name.startswith(config["your_text"]):
+        return True
+    step = None
+    unfinished = False
+    for thing in things[last + 1:]:
+        if thing.kind == "ToolBar":
+            break  # copy, retry and all that, so the message is over
+        if thing.kind == "Button":
+            step, unfinished = thing.name, False
+        elif thing.kind == "Text":
+            # a step has its own name written on it, other buttons and cards don't
+            unfinished = bool(step) and thing.name == step
+    return unfinished
+
+
+def set_mic(config, on):
+    # turns your mic on or off in claude, and says if that worked
+    names = config["muted_button"], config["mic_button"]  # what it says while it's off, and on
+    want, other = names[on], names[not on]
+
+    def now():
+        nudge(find_mic(config)[0].element_info.element)
+        time.sleep(0.05)
+        return find_mic(config)[0].element_info.name
+
     try:
-        button.invoke()
-    except NoPatternInterfaceError:
-        button.expand()  # a few of claude's buttons only answer to this
-    return True
-
-
-def wait_for(check, seconds):
-    end = time.time() + seconds
-    while True:
-        result = check()
-        if result or time.time() > end:
-            return result
-        time.sleep(0.1)
+        if now() == want:
+            return True
+        press_quietly(find_mic(config)[1], other)
+        return wait_for(lambda: now() == want, 1)
+    except (*OOPS, TypeError):
+        return False  # the button isn't there, or it left while we looked
 
 
 def look_twice(check):
@@ -167,15 +122,21 @@ def look_twice(check):
     return check() or time.sleep(1.5) or check()
 
 
-def find_start(config):
+def asleep():
+    # before that info is on, there's only minimize, maximize and close
+    return all(sum(t.kind == "Button" for t in read(hwnd)) <= 3 for hwnd in claude_windows())
+
+
+def find_start(config, stay=False):
+    # brings claude up and finds its voice button. stay = only in the chat that's open now
     def look():
-        return find_button(config["start_button"])
+        return find_button(config["start_button"], config["code_start_button"])
 
     windows = claude_windows()
     if windows:
         bring_to_front(windows[0])
-        found = look_twice(look)
-        if found:
+        found = wait_for(look, 5 if stay else 0.6) or asleep() and wait_for(look, 2)
+        if found or stay:
             return found
 
     # claude is closed, or there's no chat on screen
@@ -184,42 +145,62 @@ def find_start(config):
     return wait_for(look, 10 if windows else 40)
 
 
-def try_start(config):
+def show(config):
+    # brings claude up with its voice button ready. that's the slow part of starting
+    try:
+        return bool((claude_windows() or claude_installed()) and find_start(config))
+    except OOPS:
+        return False
+
+
+def try_start(config, stay=False):
     # returns what went wrong, or nothing if it worked
+    names = config["start_button"], config["code_start_button"]
     try:
         if not claude_windows() and not claude_installed():
             return "the claude app isn't on this pc, get it at claude.ai/download"
-        found = find_start(config)
+        found = find_start(config, stay)
         if not found:
-            return f'can\'t find the "{config["start_button"]}" button'
+            return f'can\'t find the "{names[0]}" or "{names[1]}" button'
         button, hwnd = found
         bring_to_front(hwnd)
-        if not press(button, config["start_button"]):
+        if not press(button, *names):
             return "the voice button changed before we could press it"
-        if not wait_for(lambda: find_stop(config), 8):
-            if not claude_has_mic():
-                return "pressed the voice button but no call started"
-            # can't hang this one up ourselves, so go to a new chat, that ends it
-            os.startfile(NEW_CHAT)
-            wait_for(lambda: not claude_has_mic(), 5)
-            stop, mic = config["stop_button"], config["mic_button"]
-            return f'a call started, but there\'s no "{stop}" button next to "{mic}"'
+        if wait_for(lambda: find_stop(config), 8) or answered_first(config, hwnd):
+            return None
+        if not claude_has_mic():
+            return "pressed the voice button but no call started"
+        # can't hang this one up ourselves, so go to a new chat, that ends it
+        os.startfile(NEW_CHAT)
+        wait_for(lambda: not claude_has_mic(), 5)
+        stops = f'"{config["stop_button"]}" or "{config["code_stop_button"]}"'
+        return f'a call started, but there\'s no {stops} button next to "{config["mic_button"]}"'
     except OOPS as error:
         return f"claude didn't answer: {error!r}"
-    return None
 
 
-def start(config):
+def answered_first(config, hwnd):
+    # your first claude code call pops up a question over everything. that one's yours to answer
+    if not claude_has_mic() or not any(t.kind == "Window" for t in read(hwnd)[1:]):
+        return False
+    log.info("claude is asking you something first")
+    say("Claude is asking you something on the screen.")
+    wait_for(lambda: find_stop(config) or not claude_has_mic(), 60)
+    return bool(find_stop(config))
+
+
+def start(config, stay=False):
     if claude_has_mic():
         log.info("claude is already using the mic")
         return bool(find_stop(config))
 
     began = time.time()
     for n in range(1, TRIES + 1):
-        problem = try_start(config)
+        problem = try_start(config, stay)
         if not problem:
             log.info("voice mode on after %.1f sec", time.time() - began)
-            if find_button(config["muted_button"]):
+            # it can still be off from last time, but now you want to talk
+            if find_button(config["muted_button"]) and not set_mic(config, on=True):
                 log.warning("your mic is muted in claude, so it can't hear you")
             return True
         log.warning("try %d of %d: %s", n, TRIES, problem)
@@ -246,14 +227,14 @@ def end(config):
         found = look_twice(lambda: find_stop(config))
     if not found:
         if claude_has_mic():
-            log.warning('claude has the mic but there\'s no "%s" button next to it', config["stop_button"])
+            log.warning("claude has the mic but there's no stop button next to it")
         else:
             log.info("no call to end")
         return False
 
     stop, hwnd = found
     try:
-        press(stop, config["stop_button"])
+        press(stop, config["stop_button"], config["code_stop_button"])
     except OOPS as error:
         log.warning("couldn't press stop: %r", error)
 

@@ -16,11 +16,12 @@ import sound
 import startup
 from settings import log
 
-GREEN, BLUE, GREY = "#1fa85a", "#2f7df6", "#8a8f98"
+GREEN, BLUE, PALE_BLUE, GREY = "#1fa85a", "#2f7df6", "#8fbaf7", "#8a8f98"
 LOOKS = {
     # state: color, and what it says when you hover
     "listening": (GREEN, "Jarvis is listening"),
     "call": (BLUE, "Jarvis is on a call"),
+    "claude's turn": (PALE_BLUE, "Claude is busy, so your mic is off"),
     "paused": (GREY, "Jarvis is paused"),
     "starting": (GREY, "Jarvis is waking up"),
     "no mic": (GREY, "Jarvis can't find your mic"),
@@ -100,6 +101,7 @@ class Tray(pystray.Icon):
             MenuItem("Resume" if self.jarvis.paused else "Pause", self.toggle_pause),
             MenuItem("Sensitivity", self.sensitivity_menu()),
             MenuItem("Microphone", self.mic_menu()),
+            self.mic_off_option(),
             option("Start with Windows", startup.is_on(), self.toggle_startup, radio=False),
             Menu.SEPARATOR,
             MenuItem("Open log", self.open_log),
@@ -127,9 +129,14 @@ class Tray(pystray.Icon):
             items.append(option(f"{now} (not plugged in)", True, self.setter("mic", now)))
         return Menu(*items)
 
+    def mic_off_option(self):
+        key = "mic_off_while_claude_works"
+        on = self.jarvis.config[key]
+        return option("Mic off while Claude works", on, self.setter(key, not on), radio=False)
+
     def setter(self, key, value):
         def change():
-            log.info("%s is now %s", key, value or "the windows default")
+            log.info("%s is now %s", key, "the windows default" if value == "" else value)
             self.jarvis.config[key] = value
             settings.save(key, value)
         return change

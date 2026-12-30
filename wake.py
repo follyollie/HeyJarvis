@@ -3,6 +3,7 @@
 import queue
 import sys
 import time
+from collections import deque
 from types import SimpleNamespace
 
 import sound  # has to load before sounddevice, they're picky about who goes first
@@ -79,10 +80,9 @@ def score(model, audio):
     return lower
 
 
-def is_speech(model, audio):
-    # same voice check the wake word uses
-    model.vad(audio)
-    return model.vad.prediction_buffer[-1] >= model.vad_threshold
+def was_speech(model):
+    # scoring already checked if somebody's talking, so this just looks it up
+    return bool(model.vad.prediction_buffer[-1] >= model.vad_threshold)
 
 
 def forget(model):
@@ -97,6 +97,7 @@ class Mic:
     def __init__(self, config):
         self.config = config
         self.chunks = queue.Queue()
+        self.recent = deque(maxlen=20)  # the last sec and a half, so it has all of "hey jarvis"
         self.stream = None
         self.working = None  # don't know yet
         self.open()
@@ -134,6 +135,7 @@ class Mic:
     def flush(self):
         while not self.chunks.empty():
             self.chunks.get()
+        self.recent.clear()
         self.last_heard = time.time()
 
     def hear(self, audio, frames, when, status):
@@ -174,4 +176,5 @@ class Mic:
         if not self.working:
             log.info("listening on %s", self.full_name)
             self.working = True
+        self.recent.append(audio)
         return audio

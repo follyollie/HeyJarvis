@@ -16,6 +16,8 @@ sys.path.insert(0, str(ROOT))
 import settings
 import tray
 import wake
+import window  # makes the button finders for the exe, see the hidden imports below
+import words
 
 import openwakeword
 import PyInstaller.__main__
@@ -43,7 +45,11 @@ DETAILS = """VSVersionInfo(
 
 
 def make_exe():
-    wake.load_model(0.5)  # grabs the wake word models if they're not here yet
+    # grabs the wake word and speech to text models if they're not here yet
+    wake.load_model(0.5)
+    words.download()
+    if not all((words.MODELS / Path(name).name).exists() for name in words.FILES):
+        sys.exit("can't make the exe without the speech to text model")
     models = Path(openwakeword.__file__).parent / "resources" / "models"
 
     sizes = [(n, n) for n in (16, 24, 32, 48, 64, 128, 256)]
@@ -72,8 +78,10 @@ def make_exe():
         f"--version-file={BUILD / 'details.txt'}",
         f"--add-data={ROOT / 'sounds'};sounds",
         *(f"--add-data={model};openwakeword/resources/models" for model in models.glob("*.onnx")),
-        # the button finder, normally python makes this the first time you run it
+        f"--add-data={words.MODELS};models",
+        # the button finders, normally python makes these the first time you run it
         "--hidden-import=comtypes.gen.UIAutomationClient",
+        "--hidden-import=comtypes.gen.Accessibility",
         # the training thing, see wake.py
         "--exclude-module=openwakeword.custom_verifier_model",
         # we never use these either, see sound.py for win32ui

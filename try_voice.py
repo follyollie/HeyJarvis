@@ -8,6 +8,7 @@ import time
 
 import settings
 import voice
+import window
 
 
 def main():
@@ -17,7 +18,7 @@ def main():
     args = parser.parse_args()
 
     if args.action == "buttons":
-        for name in voice.button_names():
+        for name in window.button_names():
             print(" ", name.encode("ascii", "replace").decode())
         return
 

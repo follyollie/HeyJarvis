@@ -6,7 +6,7 @@ import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-VERSION = "1.0"  # only the setup exe cares, make it bigger when you share a new one
+VERSION = "1.1"  # only the setup exe cares, make it bigger when you share a new one
 IS_EXE = getattr(sys, "frozen", False)  # installed from the setup exe, no python files
 
 # the exe keeps its settings in your user folder, cause updates replace the app folder
@@ -19,8 +19,20 @@ BUTTONS = {
     # what claude calls its buttons, change these in config.json if an update renames them
     "start_button": "Use voice mode",
     "stop_button": "Stop",
+    "code_start_button": "Talk to Claude",
+    "code_stop_button": "End call",
     "mic_button": "Turn off microphone",
     "muted_button": "Turn on microphone",
+    "search_button": "Search",
+    "chats_tab": "Sessions",
+    "code_tab": "Code",
+    "show_sidebar_button": "Show sidebar",
+    "hide_sidebar_button": "Hide sidebar",
+    # and what it writes on the page
+    "working_text": "Claude is responding",
+    "asking_text": "Needs your input",
+    "your_text": "You said:",
+    "claude_text": "Claude responded:",
 }
 # if claude renames one, change it up there and put the old name in here
 # then everybody who still has the old one in their config.json gets the new one
@@ -31,6 +43,10 @@ DEFAULTS = {
     "cutoff": 0.6,
     "vad_threshold": 0.5,
     "hang_up_after": 60,  # secs of nobody talking
+    "mic_off_while_claude_works": True,
+    # what jarvis says when claude code finished or needs you but didn't say so itself
+    "done_line": "Hey, I finished that. Anything else we can work on?",
+    "asking_line": "Hey, I need an answer from you. It's on the screen.",
     **BUTTONS,
 }
 

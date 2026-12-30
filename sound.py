@@ -8,6 +8,8 @@ from pathlib import Path
 sys.modules["win32ui"] = types.ModuleType("win32ui")
 import pywinauto  # not used here, but it has to load before comtypes or it complains
 import psutil
+import pywintypes
+import win32com.client
 from comtypes import CLSCTX_ALL, COMError
 from pycaw.constants import DEVICE_STATE, EDataFlow
 from pycaw.pycaw import (
@@ -31,6 +33,14 @@ def chime(name, wait=False):
         winsound.PlaySound(str(CHIMES / f"{name}.wav"), how)
     except RuntimeError:
         log.warning("couldn't play %s.wav", name)
+
+
+def say(words):
+    # windows' own voice, it waits until it's done talking
+    try:
+        win32com.client.Dispatch("SAPI.SpVoice").Speak(words)
+    except pywintypes.com_error as error:
+        log.warning("windows couldn't say that out loud: %s", error)
 
 
 def default_mic():

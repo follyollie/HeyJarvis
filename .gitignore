@@ -2,6 +2,9 @@
 .venv/
 __pycache__/
 
+# the speech to text model, jarvis downloads it the first time
+models/
+
 # the setup exe and its leftovers, installer/build.py makes these
 build/
 dist/
