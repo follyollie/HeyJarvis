@@ -1,0 +1,12 @@
+# python stuff
+.venv/
+__pycache__/
+
+# the setup exe and its leftovers, installer/build.py makes these
+build/
+dist/
+
+# yours only, jarvis makes a new one if it's missing
+config.json
+*.tmp
+jarvis.log*

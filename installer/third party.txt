@@ -1,0 +1,19 @@
+Jarvis is built with other people's work. Their full licenses are in this folder.
+
+The wake word model ("hey jarvis") is from openWakeWord by David Scripka.
+https://github.com/dscripka/openWakeWord
+  The code is Apache 2.0.
+  The model is CC BY-NC-SA 4.0, which means free to use and share but NOT for making money.
+  https://creativecommons.org/licenses/by-nc-sa/4.0/
+  It's included here exactly as it came.
+
+openWakeWord also uses
+  Google's speech embedding model, Apache 2.0
+  Silero VAD, MIT, Copyright (c) 2020-present Silero Team, https://github.com/snakers4/silero-vad
+
+The icon by the clock uses pystray, LGPL 3. https://github.com/moses-palmer/pystray
+
+Everything else (Python, NumPy, ONNX Runtime, Pillow, pywinauto, pywin32, comtypes, pycaw,
+psutil, sounddevice, PortAudio and friends) is under MIT, BSD, Apache or similar licenses.
+
+Jarvis isn't made by Anthropic. Claude is their app and their name.
