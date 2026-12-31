@@ -8,8 +8,8 @@ import win32gui
 from settings import log
 from sound import chime, claude_has_mic, say
 from window import (
-    NEW_CHAT, OOPS, bring_to_front, claude_installed, claude_windows, find_button, nudge, press,
-    press_quietly, read, wait_for,
+    NEW_CHAT, OOPS, bring_to_front, claude_installed, claude_windows, find_button, nudge, pc_locked,
+    press, press_quietly, read, wait_for,
 )
 
 TRIES = 3  # first go + 2 retries
@@ -239,8 +239,10 @@ def end(config):
         log.warning("couldn't press stop: %r", error)
 
     def is_over():
-        # a minimized window never updates its buttons, so only trust the mic there
-        return not claude_has_mic() and (win32gui.IsIconic(hwnd) or not find_mic(config))
+        # claude's buttons don't update while it's minimized or the pc is locked
+        # so only trust the mic then
+        stale = win32gui.IsIconic(hwnd) or pc_locked()
+        return not claude_has_mic() and (stale or not find_mic(config))
 
     ended = wait_for(is_over, 5)
     # pressing stop pulls claude to the front, so put back whatever was there

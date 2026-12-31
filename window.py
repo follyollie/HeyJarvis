@@ -26,6 +26,7 @@ from comtypes.gen.Accessibility import IAccessible
 NEW_CHAT = "claude://claude.ai/new?surface=chat"
 NEW_CODE = "claude://claude.ai/epitaxy"  # an empty claude code project
 PUSH_BUTTON = 43  # what the old accessibility calls a button
+SIGN_IN_INFO = 25  # who's signed in to windows, and if the pc is locked
 # claude redrew while we were looking, or the button can't be pressed
 OOPS = (COMError, ElementNotFoundError, NoPatternInterfaceError, pywintypes.error)
 
@@ -90,6 +91,19 @@ def bring_to_front(hwnd):
     except pywintypes.error as error:
         # it does this when a menu is open somewhere. pressing the button brings claude up anyway
         log.info("windows wouldn't switch to claude yet: %s", error.strerror)
+
+
+def pc_locked():
+    # is the lock screen up right now
+    info, size = ctypes.c_void_p(), ctypes.c_ulong()
+    windows = ctypes.windll.wtsapi32
+    if not windows.WTSQuerySessionInformationW(
+        None, -1, SIGN_IN_INFO, ctypes.byref(info), ctypes.byref(size)
+    ):
+        return False
+    lock = ctypes.cast(info, ctypes.POINTER(ctypes.c_long))[4]  # the 5th number in there
+    windows.WTSFreeMemory(info)
+    return lock == 0  # 1 is unlocked, and -1 means windows doesn't know
 
 
 def wait_for(check, seconds):

@@ -6,7 +6,7 @@ import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-VERSION = "1.1"  # only the setup exe cares, make it bigger when you share a new one
+VERSION = "1.2"  # only the setup exe cares, make it bigger when you share a new one
 IS_EXE = getattr(sys, "frozen", False)  # installed from the setup exe, no python files
 
 # the exe keeps its settings in your user folder, cause updates replace the app folder

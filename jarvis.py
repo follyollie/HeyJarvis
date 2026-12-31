@@ -69,13 +69,15 @@ class Jarvis:
             now = time.time()
             if now - last_check >= 1:
                 last_check = now
+                locked = window.pc_locked()
                 if sound.claude_has_mic():
                     last_busy = now  # you started a call yourself, so stay out of it
             busy = now - last_busy <= COOL_DOWN + 1
+            resting = self.paused or locked
 
             if busy:
                 self.look("call")
-            elif self.paused:
+            elif resting:
                 self.look("paused")
             elif self.mic.working is False:
                 self.look("no mic")
@@ -90,8 +92,10 @@ class Jarvis:
                 self.sentence = None
                 return True
 
-            if self.paused:
+            if resting:
                 if not self.mic.resting:
+                    if locked:
+                        log.info("your pc is locked, so i'm not listening")
                     self.mic.rest()
                     wake.forget(self.model)
                 time.sleep(0.1)
@@ -209,6 +213,14 @@ class Jarvis:
                 log.info("hotkey, hanging up")
                 if voice.end(self.config):
                     return False
+            if window.pc_locked():
+                # you left, so nobody else gets to talk to claude or me
+                self.mic.rest()
+                log.info("your pc is locked, hanging up")
+                if voice.end(self.config) or not voice.on_call(self.config):
+                    return False
+                time.sleep(5)  # didn't work, so try again in a bit
+                continue
 
             heard = self.listen()
             now = time.time()
@@ -317,7 +329,10 @@ class Jarvis:
                     wake.forget(self.model)
                     self.sentence = None
                     self.writer.rest()
-                    log.info("listening again" if not self.paused else "still paused")
+                    if self.paused:
+                        log.info("still paused")
+                    elif not window.pc_locked():
+                        log.info("listening again")
                 except Exception:
                     # if we were on a call, the next loop goes right back to watching it
                     log.exception("something broke, trying again in 5 sec")

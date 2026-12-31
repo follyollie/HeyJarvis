@@ -20,6 +20,7 @@ To update, run the newer setup. To remove it, uninstall it in Windows settings.
 * Want to jump in sooner? Say "Hey Jarvis" and your mic comes right back on.
 * The call ends by itself after 60 seconds of nobody talking, but not while Claude is still working.
 * **Ctrl+Alt+J** starts or ends a call by hand.
+* When you lock your PC, Jarvis hangs up and stops listening until you unlock it, so nobody else can use it.
 
 Pick a chat with your voice, before or during a call. It works for normal chats and Claude Code projects, and a few words from the title are enough:
 
@@ -70,7 +71,7 @@ If the names are still the same, or your mic just stays on while Claude works, t
 * **Claude isn't in English:** the buttons have other names, so do steps 3 to 5 above for all of them.
 * **Hangs up too soon:** change `hang_up_after` in the settings file from step 4. It's in seconds.
 * **You don't want your mic to turn off:** right click the J and untick **Mic off while Claude works**.
-* **Leaving your PC locked with people around:** they might still get Claude to pick up. Pause Jarvis before you go, or turn off **Allow while this computer is locked** in Claude's settings under Capabilities.
+* **Claude asks about voice requests while your PC is locked:** Jarvis doesn't need that, so pick **Not now**. If it's on already, turn off **Allow while this computer is locked** in Claude's settings under Capabilities.
 
 ## Run it from the code
 
