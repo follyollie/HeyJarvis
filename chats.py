@@ -42,6 +42,22 @@ def open_chat(config, wanted):
             press_named(config["hide_sidebar_button"])
 
 
+def nearby(config, wanted, sure):
+    # looks for it in the sidebar without pressing anything, so you won't notice if it's not there
+    # gives its whole title, "here" if you're already in it, or nothing
+    windows = claude_windows()
+    if not windows:
+        return ""
+    menu = config["chat_menu_button"] + " "
+    buttons = [t.name for t in read(windows[0]) if t.kind == "Button" and t.name.startswith(menu)]
+    here = title(windows[0])
+    titles = [name for name in (b[len(menu):] for b in buttons) if name != here] + [here]
+    pick = words.best(wanted, titles)
+    if pick is None or not sure and not words.spot_on(wanted, titles[pick]):
+        return ""
+    return "here" if pick == len(titles) - 1 else titles[pick]
+
+
 def press_named(name):
     found = find_button(name)
     return bool(found) and press(found[0], name)

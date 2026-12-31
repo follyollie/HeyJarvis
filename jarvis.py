@@ -45,6 +45,7 @@ class Jarvis:
         self.turns = Turns()
         self.writer = words.Writer()
         self.sentence = None  # what you're saying after "hey jarvis"
+        self.talk = words.Talk()  # and what you're telling claude on a call
         self.streak = 0  # how many chunks in a row you've been talking
         self.score = 0
         self.since_heard = SAME_ONE
@@ -118,6 +119,8 @@ class Jarvis:
         self.streak = self.streak + 1 if talking else 0
         if self.sentence:
             self.sentence.add(audio, talking)
+        elif self.calling and self.config["switch_without_hey_jarvis"]:
+            self.talk.add(audio, talking)
         self.since_heard += 1
         if self.score < self.config["cutoff"] or self.since_heard < SAME_ONE:
             return False
@@ -130,6 +133,7 @@ class Jarvis:
         turns = self.turns
         noisy = turns.echo and time.time() - turns.claude_talked < 1
         self.sentence = words.Sentence(self.mic.recent, noisy)
+        self.talk.forget()
         self.writer.get_ready()
 
     def answer(self):
@@ -173,8 +177,28 @@ class Jarvis:
             sentence.patience = words.LONG_WAIT
             return None
         self.sentence = None
-        self.writer.rest()
-        return (chat, sure) if answer == "yes" else None
+        if answer == "yes":
+            return chat, sure
+        if sentence.started and self.config["switch_without_hey_jarvis"]:
+            self.talk.take(sentence)
+        return None
+
+    def overheard(self):
+        # you can also just say "okay, actually, can you go to the minecraft chat" to claude
+        # but most of what you say isn't that, so it has to be a chat you really have
+        wanted = words.in_passing(self.writer.write(self.talk.last_bit()) or "")
+        if not wanted:
+            return False
+        chat, sure = wanted
+        near = chats.nearby(self.config, chat, sure)
+        if near == "here" or not near and not sure:
+            return False
+        self.talk.forget()
+        if near:
+            sound.chime("heard")
+            voice.end(self.config)  # right away, claude heard that too and would answer it
+        went = self.switch_to(near or chat, sure=True, quietly=True)
+        return went == "opened" or bool(near)  # we hung up, so you need a new call either way
 
     def was_claude(self, now):
         # on speakers, claude could be reading you something like "say hey jarvis, switch to..."
@@ -182,14 +206,19 @@ class Jarvis:
         turns = self.turns
         return turns.echo and now - turns.claude_talked < 1.2 and window.on_page("hey jarvis")
 
-    def switch_to(self, chat, sure):
+    def switch_to(self, chat, sure, quietly=False):
         # opens the chat you asked for, see chats.py for what comes back
-        log.info('looking for "%s"', chat)
+        name = words.just_the_name(chat)
         went = chats.open_chat(self.config, chat)
-        if not went:
-            log.info("claude's search doesn't have one like that")
-            if sure:
-                self.say("I couldn't find " + " ".join(words.pieces(chat)[:5]))
+        # if it wasn't about a chat, what you said is nobody's business. so that's not in the log
+        if went:
+            log.info('found "%s"', name)
+        elif sure:
+            log.info('claude\'s search doesn\'t have "%s"', name)
+            if not quietly:
+                self.say("I couldn't find " + " ".join(words.pieces(name)[:5]))
+        else:
+            log.info("that wasn't about a chat")
         return went
 
     def say(self, line):
@@ -202,10 +231,12 @@ class Jarvis:
         self.look("call")
         if not self.sentence:
             self.mic.flush()
+        if self.config["switch_without_hey_jarvis"]:
+            self.writer.get_ready()
         turns = self.turns
         turns.new_call(time.time())
         self.clicked = time.time()
-        claude, doing = False, ""
+        claude, mixed, doing = False, False, ""
         next_check = next_look = gone = lost = 0
         while not self.quitting:
             if self.hotkey:
@@ -241,6 +272,13 @@ class Jarvis:
             if now >= next_check and not clicking:
                 next_check = now + 0.2
                 claude = sound.claude_is_talking()
+                # on speakers claude's words end up in what you say, so that doesn't count
+                mixed = claude and turns.echo is not False
+                self.talk.check(mixed)
+            if self.talk.over(cut_off=mixed) and self.overheard():
+                return self.start_call(stay=True)
+            if mixed:
+                self.talk.forget(wait=True)
             # on speakers it could be claude's voice, and right after a click we can't tell
             you = self.streak >= TALKING and not (clicking and turns.echo)
             if now >= next_look:
@@ -328,6 +366,7 @@ class Jarvis:
                     self.mic.flush()
                     wake.forget(self.model)
                     self.sentence = None
+                    self.talk.forget()
                     self.writer.rest()
                     if self.paused:
                         log.info("still paused")

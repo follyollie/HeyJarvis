@@ -101,7 +101,8 @@ class Tray(pystray.Icon):
             MenuItem("Resume" if self.jarvis.paused else "Pause", self.toggle_pause),
             MenuItem("Sensitivity", self.sensitivity_menu()),
             MenuItem("Microphone", self.mic_menu()),
-            self.mic_off_option(),
+            self.switch_option("Mic off while Claude works", "mic_off_while_claude_works"),
+            self.switch_option('Switch chats without "Hey Jarvis"', "switch_without_hey_jarvis"),
             option("Start with Windows", startup.is_on(), self.toggle_startup, radio=False),
             Menu.SEPARATOR,
             MenuItem("Open log", self.open_log),
@@ -129,10 +130,9 @@ class Tray(pystray.Icon):
             items.append(option(f"{now} (not plugged in)", True, self.setter("mic", now)))
         return Menu(*items)
 
-    def mic_off_option(self):
-        key = "mic_off_while_claude_works"
+    def switch_option(self, text, key):
         on = self.jarvis.config[key]
-        return option("Mic off while Claude works", on, self.setter(key, not on), radio=False)
+        return option(text, on, self.setter(key, not on), radio=False)
 
     def setter(self, key, value):
         def change():

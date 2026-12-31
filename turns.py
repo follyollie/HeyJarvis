@@ -15,7 +15,8 @@ ECHO = 3  # claude stops when it hears you, so if you both talk this long, you'r
 
 class Turns:
     def __init__(self):
-        self.echo = False  # true if your mic can hear claude's voice, then "you" could be claude
+        # true if your mic can hear claude's voice, then "you" could be claude. none = no idea yet
+        self.echo = None
 
     def new_call(self, now):
         self.you_talked = self.mic_heard = self.claude_talked = now - PAUSE

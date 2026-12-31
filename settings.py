@@ -6,7 +6,7 @@ import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-VERSION = "1.2"  # only the setup exe cares, make it bigger when you share a new one
+VERSION = "1.3"  # only the setup exe cares, make it bigger when you share a new one
 IS_EXE = getattr(sys, "frozen", False)  # installed from the setup exe, no python files
 
 # the exe keeps its settings in your user folder, cause updates replace the app folder
@@ -28,6 +28,7 @@ BUTTONS = {
     "code_tab": "Code",
     "show_sidebar_button": "Show sidebar",
     "hide_sidebar_button": "Hide sidebar",
+    "chat_menu_button": "More options for",  # and then the chat's name
     # and what it writes on the page
     "working_text": "Claude is responding",
     "asking_text": "Needs your input",
@@ -44,6 +45,7 @@ DEFAULTS = {
     "vad_threshold": 0.5,
     "hang_up_after": 60,  # secs of nobody talking
     "mic_off_while_claude_works": True,
+    "switch_without_hey_jarvis": True,  # on a call, "okay, go to the minecraft chat" is enough
     # what jarvis says when claude code finished or needs you but didn't say so itself
     "done_line": "Hey, I finished that. Anything else we can work on?",
     "asking_line": "Hey, I need an answer from you. It's on the screen.",
